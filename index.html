@@ -31,9 +31,10 @@ li button{flex:none;padding:4px 10px;border-width:1px}
 textarea{width:100%;height:90px}
 summary{cursor:pointer;margin-top:24px}
 </style></head><body><main>
+<div id="goals" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px"></div>
 <h1 id="name"></h1>
 <img id="pic" alt="Your goal" hidden style="display:block;max-width:100%;max-height:240px;margin:10px auto;border-radius:12px">
-<p><a id="link" target="_blank" rel="noopener noreferrer" style="color:var(--saved)" hidden>View the shoes online</a></p>
+<p><a id="link" target="_blank" rel="noopener noreferrer" style="color:var(--saved)" hidden>View it online</a></p>
 <p><span class="big" id="total"></span> of <span id="target"></span></p>
 <div id="bar" role="img"><div id="s"></div><div id="pl"></div></div>
 <p id="split"></p>
@@ -53,12 +54,13 @@ summary{cursor:pointer;margin-top:24px}
 <h2>History</h2>
 <ul id="list"></ul>
 
-<details><summary>Change goal or back up data</summary>
+<details><summary>Edit this goal or back up data</summary>
 <label>Goal name <input id="gn"></label>
 <label>Target in ₹ <input id="gt" type="number" inputmode="numeric" min="0" step="100"></label>
-<label>Link to the shoes <input id="gl" type="url" placeholder="https://"></label>
+<label>Link to the item <input id="gl" type="url" placeholder="https://"></label>
 <label>Goal photo <input id="gp" type="file" accept="image/*"></label>
 <div class="row"><button id="set">Save goal</button><button id="copy">Copy my data</button></div>
+<div class="row"><button id="del">Delete this goal</button></div>
 <textarea id="out" hidden readonly aria-label="Your data"></textarea>
 </details>
 </main><div id="chip"></div>
@@ -66,51 +68,60 @@ summary{cursor:pointer;margin-top:24px}
 const KEY='resist-save-v1',$=id=>document.getElementById(id);
 let d={name:'New shoes',target:700,log:[]},canSave=true;
 try{const r=localStorage.getItem(KEY);if(r){const x=JSON.parse(r);if(!Array.isArray(x.log))throw 0;d=x}}catch(e){canSave=false}
+if(!d.goals){d.goals=[{id:1,name:d.name,target:d.target,img:d.img,link:d.link}];d.active=1;d.log.forEach(e=>e.gid=1);delete d.name;delete d.target;delete d.img;delete d.link}
+const cur=()=>d.goals.find(g=>g.id===d.active)||d.goals[0];
 const rs=n=>'₹'+n.toLocaleString('en-IN');
 const say=t=>$('msg').textContent=t;
-function save(){if(canSave)try{localStorage.setItem(KEY,JSON.stringify(d))}catch(e){canSave=false}
+function save(){if(canSave)try{localStorage.setItem(KEY,JSON.stringify(d))}catch(e){say('Storage is full or blocked, so this change was not saved. Try removing a photo or goal.')}
 if(!canSave)say('This browser is not saving your data. Use “Copy my data” to keep it.')}
-function totals(){let p=0,s=0,c=0;for(const e of d.log){
+function totals(id=cur().id){let p=0,s=0,c=0;for(const e of d.log){if(e.gid!==id){if(e.type==='res'||e.plan&&e.type==='buy')c++;continue}
 if(e.type==='res'){p+=e.amt;c++}else if(e.type==='move'){p-=e.amt;s+=e.amt}else if(e.plan)c++}return{p,s,c}}
-function render(){const{p,s,c}=totals(),t=d.target;
-$('name').textContent=d.name;$('total').textContent=rs(p+s);$('target').textContent=rs(t);
+function render(){const g=cur(),{p,s,c}=totals(),t=g.target;
+$('goals').replaceChildren(...d.goals.map(x=>{const m=totals(x.id),b=document.createElement('button'),on=x.id===g.id;
+b.textContent=x.name+' · '+Math.min(100,Math.floor((m.p+m.s)/x.target*100))+'%';b.className=on?'main':'';b.style.flex='none';b.setAttribute('aria-pressed',on);
+b.onclick=()=>{if(busy)return;d.active=x.id;say('');save();render()};return b}),Object.assign(document.createElement('button'),{textContent:'+ Add goal',onclick:()=>{if(busy)return;const id=Date.now();d.goals.push({id,name:'New goal',target:1000});d.active=id;save();render();document.querySelector('details').open=true;$('gn').select();say('Name your goal and set its target below, then tap Save goal.')}}));
+$('name').textContent=g.name;$('total').textContent=rs(p+s);$('target').textContent=rs(t);
 const sw=Math.min(100,s/t*100);$('s').style.width=sw+'%';$('pl').style.width=Math.min(100-sw,p/t*100)+'%';
 $('bar').setAttribute('aria-label',rs(s)+' saved and '+rs(p)+' pledged of '+rs(t));
 $('split').textContent=rs(s)+' saved (dark), '+rs(p)+' pledged (light). '+(s>=t?'Goal reached. Go get it! 🎉':rs(Math.max(0,t-s-p))+' left to pledge.');
 $('count').textContent=c+' conscious decision'+(c===1?'':'s');
 $('mv').placeholder=p?'Up to '+rs(p):'Nothing pledged yet';
-$('gn').value=d.name;$('gt').value=t;$('gl').value=d.link||'';
-const pic=$('pic');pic.hidden=!d.img;if(d.img)pic.src=d.img;
-const a=$('link'),ok=/^https?:\/\//i.test(d.link||'');a.hidden=!ok;if(ok)a.href=d.link;
+$('gn').value=g.name;$('gt').value=t;$('gl').value=g.link||'';
+const pic=$('pic');pic.hidden=!g.img;if(g.img)pic.src=g.img;else pic.removeAttribute('src');
+const a=$('link'),ok=/^https?:\/\//i.test(g.link||'');a.hidden=!ok;if(ok)a.href=g.link;
 const seen=new Map();[...d.log.filter(e=>e.item).map(e=>e.item).reverse(),'Pizza','Burger','Biryani','Ice cream','Coffee','Milk tea','Chocolate','Cake','Snacks','Cool drink','Clothes','Shoes','Bag','Makeup','Earrings','Movie ticket','Online order','Cab ride'].forEach(x=>{const k=x.toLowerCase();if(!seen.has(k))seen.set(k,x)});
 $('sug').replaceChildren(...[...seen.values()].map(x=>new Option(x)));
 const ul=$('list');ul.textContent='';
 if(!d.log.length)ul.textContent='Your first decision will appear here.';
 [...d.log].reverse().forEach(e=>{const li=document.createElement('li'),sp=document.createElement('span'),b=document.createElement('button');
-sp.textContent=(e.type==='res'?'Resisted '+e.item:e.type==='buy'?'Bought '+e.item+(e.plan?' (planned)':''):'Moved to savings')+', '+rs(e.amt)+', '+new Date(e.at).toLocaleDateString('en-IN',{day:'numeric',month:'short'});
-b.textContent='Undo';b.onclick=()=>{if(e.type==='res'&&totals().p<e.amt)return say('Undo the “Moved to savings” entry first.');
+sp.textContent=(e.type==='res'?'Resisted '+e.item:e.type==='buy'?'Bought '+e.item+(e.plan?' (planned)':''):'Moved to savings')+', '+rs(e.amt)+' · '+(d.goals.find(x=>x.id===e.gid)||g).name+', '+new Date(e.at).toLocaleDateString('en-IN',{day:'numeric',month:'short'});
+b.textContent='Undo';b.onclick=()=>{if(e.type==='res'&&totals(e.gid).p<e.amt)return say('Undo the “Moved to savings” entry first.');
 d.log.splice(d.log.indexOf(e),1);say('Entry removed.');save();render()};li.append(sp,b);ul.append(li)})}
 function fly(text){const c=$('chip');if(matchMedia('(prefers-reduced-motion: reduce)').matches||!c.animate)return Promise.resolve();
 c.textContent=text;const a=$('res').getBoundingClientRect(),b=$('bar').getBoundingClientRect();
 $('bar').scrollIntoView({block:'nearest'});const b2=$('bar').getBoundingClientRect(),dy=b2.top-b.top;
 return c.animate([{transform:`translate(${a.left}px,${a.top+dy}px) scale(1)`,opacity:1},{transform:`translate(${b2.left+b2.width/3}px,${b2.top-50}px) scale(1.3)`,opacity:1,offset:.6},{transform:`translate(${b2.left+b2.width/3}px,${b2.top}px) scale(.4)`,opacity:0}],{duration:1100,easing:'ease-in-out'}).finished}
-function party(){for(let i=0;i<40;i++){const e=document.createElement('span');e.textContent=['🎉','✨','👟'][i%(d.name==='New shoes'?3:2)];
+function party(){for(let i=0;i<40;i++){const e=document.createElement('span');e.textContent=['🎉','✨','👟'][i%(/shoe/i.test(cur().name)?3:2)];
 e.style.cssText=`position:fixed;top:-30px;left:${Math.random()*95}vw;font-size:24px;pointer-events:none`;document.body.append(e);
 if(e.animate)e.animate([{transform:'none'},{transform:'translateY(110vh) rotate(360deg)'}],{duration:1800+Math.random()*1200}).finished.then(()=>e.remove());else e.remove()}}
 let busy=false;
 async function add(type){if(busy)return;const amt=Math.round(+$('amt').value),item=$('item').value.trim(),plan=$('plan').checked;
 if(!item||!(amt>0))return say('Enter an item and an amount.');
 busy=true;if(type==='res')await fly(item+' '+rs(amt));
-d.log.push({type,item,amt,plan,at:Date.now()});
+d.log.push({gid:cur().id,type,item,amt,plan,at:Date.now()});
 say(type==='res'?rs(amt)+' moved towards your goal. Well done.':plan?'Planned and enjoyed. That counts.':'Recorded. Your progress stays as it is.');
 $('item').value=$('amt').value='';$('plan').checked=false;save();render();busy=false}
 $('res').onclick=()=>add('res');$('bought').onclick=()=>add('buy');
 $('move').onclick=()=>{const amt=Math.round(+$('mv').value),{p,s}=totals();
 if(!(amt>0)||amt>p)return say('Enter an amount up to '+rs(p)+'.');
-d.log.push({type:'move',amt,at:Date.now()});$('mv').value='';say(rs(amt)+' is now saved.');save();render();if(s<d.target&&s+amt>=d.target)party()};
-$('set').onclick=()=>{const n=$('gn').value.trim(),t=Math.round(+$('gt').value);if(!n||!(t>0))return say('Enter a goal name and a target.');const l=$('gl').value.trim();if(l&&!/^https?:\/\//i.test(l))return say('The link should start with https://');d.name=n;d.target=t;d.link=l;say('Goal saved.');save();render()};
-$('gp').onchange=()=>{const f=$('gp').files[0];if(!f)return;const bad=()=>say('That photo could not be read. Try a JPG or a screenshot.'),r=new FileReader();r.onerror=bad;
-r.onload=()=>{const i=new Image();i.onerror=bad;i.onload=()=>{const k=Math.min(1,600/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);d.img=c.toDataURL('image/jpeg',.8);say('Photo added.');save();render()};i.src=r.result};r.readAsDataURL(f)};
+d.log.push({gid:cur().id,type:'move',amt,at:Date.now()});$('mv').value='';say(rs(amt)+' is now saved.');save();render();if(s<cur().target&&s+amt>=cur().target)party()};
+$('set').onclick=()=>{const n=$('gn').value.trim(),t=Math.round(+$('gt').value);if(!n||!(t>0))return say('Enter a goal name and a target.');const l=$('gl').value.trim();if(l&&!/^https?:\/\//i.test(l))return say('The link should start with https://');Object.assign(cur(),{name:n,target:t,link:l});say('Goal saved.');save();render()};
+$('gp').onchange=()=>{const f=$('gp').files[0];if(!f)return;const g=cur(),bad=()=>say('That photo could not be read. Try a JPG or a screenshot.'),r=new FileReader();r.onerror=bad;
+r.onload=()=>{const i=new Image();i.onerror=bad;i.onload=()=>{const k=Math.min(1,600/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);g.img=c.toDataURL('image/jpeg',.8);say('Photo added.');save();render();$('gp').value=''};i.src=r.result};r.readAsDataURL(f)};
+let sure=0;
+$('del').onclick=()=>{if(busy)return;if(d.goals.length<2)return say('You need at least one goal.');const g=cur();
+if(sure!==g.id){sure=g.id;return say('Tap Delete again to remove “'+g.name+'”. Its money and history move to another goal.')}
+d.goals=d.goals.filter(x=>x!==g);d.active=d.goals[0].id;d.log.forEach(e=>{if(e.gid===g.id)e.gid=d.active});sure=0;say('Goal deleted.');save();render()};
 $('copy').onclick=async()=>{const j=JSON.stringify(d);try{await navigator.clipboard.writeText(j);say('Data copied. Paste it somewhere safe.')}catch(e){const o=$('out');o.hidden=false;o.value=j;o.select();say('Select the text below and copy it.')}};
 render();if(!canSave)save();
 </script></body></html>
